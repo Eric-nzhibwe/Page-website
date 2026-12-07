@@ -1071,7 +1071,7 @@ body {
   bottom: 0;
   left: 0;
   right: 0;
-  z-index: 850;
+  z-index: 1050; /* raised above page content (850→1050); still below modals (1200) */
   background: var(--page-surface);
   border-top: 1.5px solid var(--page-border);
   box-shadow: 0 -4px 20px rgba(0,0,0,.1);
@@ -1481,6 +1481,7 @@ body {
    =================================================================== */
 .modal {
   display: none !important;
+  pointer-events: none !important; /* prevent hidden modals intercepting taps */
   position: fixed !important;
   inset: 0 !important;
   z-index: 1200 !important;
@@ -1498,6 +1499,7 @@ body {
 .modal[style*="display: block"],
 .modal[style*="display:block"] {
   display: flex !important;
+  pointer-events: auto !important; /* re-enable when modal is visible */
 }
 
 .modal-content {
@@ -1731,8 +1733,16 @@ body {
 
 /* ===================================================================
    OVERFLOW GUARD
+   overflow-x:hidden on <html> breaks position:fixed hit-testing on
+   iOS Safari — the fixed bottom nav renders correctly but taps pass
+   through it. Use overflow-x:clip on html (no scroll container) and
+   keep hidden only on body.
    =================================================================== */
-body, html {
+html {
+  overflow-x: clip !important; /* clip ≠ hidden: doesn't create a scroll container */
+  max-width: 100vw !important;
+}
+body {
   max-width: 100vw !important;
   overflow-x: hidden !important;
 }
@@ -1963,6 +1973,6 @@ body, html {
 /* ── Mobile bottom nav — ensure user menu opened from bottom nav sits above it ── */
 @media (max-width: 1023px) {
   #userMenuDropdown.show {
-    z-index: 1200 !important; /* above mobile-bottom-nav z-index 850 */
+    z-index: 1200 !important; /* above mobile-bottom-nav z-index 1050 */
   }
 }

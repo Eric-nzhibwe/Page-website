@@ -1033,26 +1033,35 @@
                 const res = await fetch('/api/auth/google-config/');
                 if (!res.ok) return;
                 const data = await res.json();
-                if (data.client_id) {
-                    window._PAGE_GOOGLE_CLIENT_ID = data.client_id;
-                    // GIS SDK may already be loaded by now — trigger setup immediately.
-                    // Call via window.setupGIS (set by initGIS IIFE below) to avoid
-                    // a temporal dead zone — fetchGoogleConfig runs before the IIFE executes.
-                    if (window.setupGIS) window.setupGIS();
+                if (!data.enabled || !data.client_id) {
+                    // Google Sign-In not configured — hide the Google section entirely.
+                    document.querySelectorAll(
+                        '#g_id_signin_container, #g_id_signup_container, ' +
+                        '#googleSignInBtn, #googleSignUpBtn, .auth-divider'
+                    ).forEach(el => { if (el) el.style.display = 'none'; });
+                    return;
                 }
+                window._PAGE_GOOGLE_CLIENT_ID = data.client_id;
+                // GIS SDK may already be loaded by now — trigger setup immediately.
+                // Call via window.setupGIS (set by initGIS IIFE below) to avoid
+                // a temporal dead zone — fetchGoogleConfig runs before the IIFE executes.
+                if (window.setupGIS) window.setupGIS();
             } catch (_) {
                 // Network error — Google Sign-In will be unavailable; fallback buttons remain visible
             }
         }
         fetchGoogleConfig();
 
-        // ── Firebase config (used only for email/password auth fallback) ───────
-        window._PAGE_FIREBASE_API_KEY             = 'AIzaSyDwO9EU_oT6ibtiIzqoCOf1edFoxT-aZ2U';
-        window._PAGE_FIREBASE_AUTH_DOMAIN         = 'page-website-88fce.firebaseapp.com';
-        window._PAGE_FIREBASE_PROJECT_ID          = 'page-website-88fce';
-        window._PAGE_FIREBASE_STORAGE_BUCKET      = 'page-website-88fce.firebasestorage.app';
-        window._PAGE_FIREBASE_MESSAGING_SENDER_ID = '706337215631';
-        window._PAGE_FIREBASE_APP_ID              = '1:706337215631:web:7e97a8aec7b057a1de4cfa';
+        // ── Firebase config ────────────────────────────────────────────────────
+        // These are intentionally blank here. auth.js fetches them from
+        // /api/users/firebase-config/ at runtime (populated from server .env).
+        // In local dev all keys are empty → Firebase is skipped → Django auth is used.
+        window._PAGE_FIREBASE_API_KEY             = '';
+        window._PAGE_FIREBASE_AUTH_DOMAIN         = '';
+        window._PAGE_FIREBASE_PROJECT_ID          = '';
+        window._PAGE_FIREBASE_STORAGE_BUCKET      = '';
+        window._PAGE_FIREBASE_MESSAGING_SENDER_ID = '';
+        window._PAGE_FIREBASE_APP_ID              = '';
 
         // ── Initialise GIS once both the SDK AND the Client ID are ready ──────────
         // Two async events race: the GIS <script async> load and the fetchGoogleConfig()

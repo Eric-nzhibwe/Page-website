@@ -112,6 +112,12 @@ AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
 
+# Allow a fast hasher in local dev (set PASSWORD_HASHERS=MD5PasswordHasher in .env).
+# PBKDF2 (default) takes ~2-3 s per login; MD5 is instant but insecure — local only.
+_hashers_env = config('PASSWORD_HASHERS', default='')
+if _hashers_env:
+    PASSWORD_HASHERS = [h.strip() for h in _hashers_env.split(',')]
+
 # ─── REST Framework ───────────────────────────────────────────────────────────
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
@@ -386,11 +392,20 @@ LOGGING = {
 # the dev server stays on plain HTTP.  SecurityMiddleware's defaults are already
 # False, but setting them here makes the intent unambiguous and prevents any
 # accidental redirect loop when DEBUG doesn't load from .env correctly.
-if DEBUG:
+#
+# HSTS guard: also disable on localhost/127.0.0.1 regardless of DEBUG so a
+# misconfigured local run never re-poisons the browser's HSTS cache.
+import socket as _socket
+_hostname = _socket.gethostname().lower()
+_is_local = DEBUG or any(h in ['localhost', '127.0.0.1'] for h in ALLOWED_HOSTS)
+
+if _is_local:
     SECURE_SSL_REDIRECT = False
     SESSION_COOKIE_SECURE = False
     CSRF_COOKIE_SECURE = False
     SECURE_HSTS_SECONDS = 0
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+    SECURE_HSTS_PRELOAD = False
 else:
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
     SECURE_SSL_REDIRECT = True
@@ -399,3 +414,5 @@ else:
     SECURE_HSTS_SECONDS = 31536000
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = True
+
+del _socket, _hostname, _is_local

@@ -27,31 +27,21 @@ class UserRegistrationView(generics.CreateAPIView):
     serializer_class = UserRegistrationSerializer
     permission_classes = [permissions.AllowAny]
     authentication_classes = []
-    
+
     def create(self, request, *args, **kwargs):
-        print(f"📝 Registration request received: {request.method}")
-        print(f"📊 Request data: {request.data}")
-        print(f"📋 Content type: {request.content_type}")
-        
         serializer = self.get_serializer(data=request.data)
-        
+
         if not serializer.is_valid():
-            print(f"❌ Registration serializer errors: {serializer.errors}")
             return Response({
                 'error': 'Invalid data',
                 'details': serializer.errors,
                 'message': str(serializer.errors)
             }, status=status.HTTP_400_BAD_REQUEST)
-        
-        user = serializer.save()  # welcome email is sent inside serializer.create()
 
-        # Create token for immediate login
-        token, created = Token.objects.get_or_create(user=user)
+        user = serializer.save()
 
-        # Dual-write: Firestore is already the source of truth.
-        # serializer.save() calls user.save() internally, so the post_save
-        # signal mirrors to Firestore. Force an explicit sync here too so the
-        # write order (Firestore → Postgres) is guaranteed at registration.
+        token, _ = Token.objects.get_or_create(user=user)
+
         try:
             from page_platform.firebase_client import firebase_enabled
             if firebase_enabled():
@@ -374,20 +364,31 @@ def _build_login_response(user, request):
     token, _ = Token.objects.get_or_create(user=user)
     login(request, user, backend='users.backends.EmailOrUsernameBackend')
 
-    # Login notification email (non-blocking)
+    # Login notification email — fire-and-forget background thread
     try:
+        import threading
         from users.email_service import email_service
         ip     = (request.META.get('HTTP_X_FORWARDED_FOR') or
                   request.META.get('REMOTE_ADDR', 'Unknown')).split(',')[0].strip()
         device = request.META.get('HTTP_USER_AGENT', 'Unknown browser')[:120]
-        email_service.send_login_notification(user, ip_address=ip, device=device)
+        threading.Thread(
+            target=email_service.send_login_notification,
+            args=(user,),
+            kwargs={'ip_address': ip, 'device': device},
+            daemon=True,
+        ).start()
     except Exception:
         pass
 
-    # SMS alert (non-blocking)
+    # SMS alert — fire-and-forget background thread
     try:
+        import threading
         from users.sms_service import sms_service
-        sms_service.send_login_alert(user)
+        threading.Thread(
+            target=sms_service.send_login_alert,
+            args=(user,),
+            daemon=True,
+        ).start()
     except Exception:
         pass
 
@@ -404,8 +405,6 @@ def _build_login_response(user, request):
         'user':  UserProfileSerializer(user, context={'request': request}).data,
         'message': f'Welcome back, {user.username}! 🔥'
     }, status=status.HTTP_200_OK)
-
-
 @api_view(['POST'])
 def logout_view(request):
     """User logout endpoint"""
@@ -1480,8 +1479,10 @@ def google_config_view(request):
     from django.conf import settings as _s
     client_id = getattr(_s, 'GOOGLE_CLIENT_ID', '')
     if not client_id:
-        return Response({'error': 'Google Sign-In is not configured.'}, status=503)
-    return Response({'client_id': client_id})
+        # Return 200 with enabled=false so the frontend silently skips GIS
+        # init instead of logging a 503 error (common in local dev).
+        return Response({'enabled': False})
+    return Response({'enabled': True, 'client_id': client_id})
 
 
 @api_view(['GET'])

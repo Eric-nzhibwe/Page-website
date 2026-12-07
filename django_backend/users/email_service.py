@@ -56,7 +56,8 @@ def _parse_from_address():
     Split 'Display Name <email@example.com>' into (name, email).
     Falls back gracefully if the format is just a plain email address.
     """
-    raw = _from_address    if '<' in raw and raw.endswith('>'):
+    raw = _from_address()
+    if '<' in raw and raw.endswith('>'):
         name, _, addr = raw.partition('<')
         return name.strip(), addr.rstrip('>')
     return 'PAGE Platform', raw.strip()
@@ -179,8 +180,7 @@ def _send_via_smtp(subject, html_body, plain_body, recipient_email):
             from_email=_from_address(),
             to=[recipient_email],
         )
-        from django.utils import timezone
-        return _send(dy, 'text/html')
+        msg.attach_alternative(html_body, 'text/html')
         msg.send(fail_silently=False)
         logger.info('Email sent OK via SMTP: subject="%s" to=%s', subject, recipient_email)
         return True
@@ -195,13 +195,7 @@ def _send_via_smtp(subject, html_body, plain_body, recipient_email):
 # ─────────────────────────────────────────────────────────────────
 
 def _send_via_console(subject, html_body, plain_body, recipient_email):
-    print('\n' + '=' * 60)
-    print('[PAGE EMAIL - CONSOLE MODE]')
-    print(f'To:      {recipient_email}')
-    print(f'Subject: {subject}')
-    print('-' * 60)
-    print(plain_body[:800])
-    print('=' * 60 + '\n')
+    print(f'[EMAIL → {recipient_email}] {subject}')
     return True
 
 
@@ -214,13 +208,20 @@ def _send(subject, template_name, context, recipient_email):
     Render the template and dispatch via the configured provider.
     Returns True on success, False on failure (never raises).
     """
+    provider = _provider()
+
+    # Console mode: skip template rendering entirely — just log subject/recipient.
+    # Rendering large HTML templates adds several seconds of latency even on a
+    # background thread (Django template engine cold-start). In local dev this
+    # noise is never useful.
+    if provider == 'console':
+        return _send_via_console(subject, '', '', recipient_email)
+
     try:
         html_body, plain_body = _render(template_name, context)
     except Exception as exc:
         logger.error('Email template render failed: %s | error: %s', template_name, exc)
         return False
-
-    provider = _provider()
 
     if provider == 'sendgrid':
         return _send_via_sendgrid(subject, html_body, plain_body, recipient_email)

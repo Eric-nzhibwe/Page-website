@@ -1,0 +1,10 @@
+[build]
+builder = "nixpacks"
+buildCommand = "pip install -r django_backend/requirements.txt && python django_backend/manage.py collectstatic --no-input"
+
+[deploy]
+startCommand = "cd django_backend && bash start.sh"
+healthcheckPath = "/health/"
+healthcheckTimeout = 300
+restartPolicyType = "on_failure"
+restartPolicyMaxRetries = 3

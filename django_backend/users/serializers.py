@@ -53,11 +53,16 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             **validated_data,
         )
 
-        # Send welcome email + SMS via the central services.
-        # Never block registration if this fails.
+        # Send welcome email + SMS via the central services — fire-and-forget
+        # background threads so they never add latency to the HTTP response.
         try:
+            import threading
             from users.email_service import email_service
-            email_service.send_welcome(user)
+            threading.Thread(
+                target=email_service.send_welcome,
+                args=(user,),
+                daemon=True,
+            ).start()
         except Exception as exc:
             import logging
             logging.getLogger(__name__).warning(
@@ -65,8 +70,13 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             )
 
         try:
+            import threading
             from users.sms_service import sms_service
-            sms_service.send_welcome(user)
+            threading.Thread(
+                target=sms_service.send_welcome,
+                args=(user,),
+                daemon=True,
+            ).start()
         except Exception as exc:
             import logging
             logging.getLogger(__name__).warning(

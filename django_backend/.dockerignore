@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environments
+venv/
+env/
+.venv/
+
+# Django runtime artifacts
+db.sqlite3
+media/
+staticfiles/
+*.log
+
+# Secrets — never bake into the image
+.env
+.env.*
+!.env.example
+
+# Dev/test tools
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+
+# Editor / OS
+.vscode/
+.idea/
+*.DS_Store
+Thumbs.db
+
+# Git
+.git/
+.gitignore
+
+# Render-specific (not needed on Fly)
+build.sh

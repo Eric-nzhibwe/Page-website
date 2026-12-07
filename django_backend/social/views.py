@@ -786,11 +786,10 @@ class StoryViewSet(viewsets.ModelViewSet):
     def _upload_media(self, request) -> tuple[str | None, str | None]:
         """
         Process the attached media file and return (data_uri_or_url, media_type).
-        
-        Images are resized to max 800px, JPEG-compressed, and returned as a
-        base64 data URI — no external storage service required.
-        Videos are too large for base64; they fall back to default_storage
-        (Cloudinary if configured, local otherwise).
+
+        Both images and videos are encoded as base64 data URIs stored in
+        media_url — no external storage service required, and content survives
+        re-deploys permanently.
         Returns (None, None) if no file was provided.
         """
         media_file = request.FILES.get('media_file')
@@ -835,37 +834,34 @@ class StoryViewSet(viewsets.ModelViewSet):
                 logging.getLogger(__name__).error(f'Story image processing failed: {exc}')
                 return None, None
 
-        # ── Videos → fall back to default_storage ────────────────────────────
-        # Videos are too large for base64 in Firestore (1 MB doc limit).
-        # They still use whatever DEFAULT_FILE_STORAGE is configured.
-        # Without Cloudinary the file lands on the ephemeral filesystem, so
-        # reject the upload rather than hand out a URL that dies on the next
-        # deploy.
-        from django.conf import settings as _s
-        cloudinary_on = all([
-            _s.CLOUDINARY_STORAGE.get('CLOUD_NAME'),
-            _s.CLOUDINARY_STORAGE.get('API_KEY'),
-            _s.CLOUDINARY_STORAGE.get('API_SECRET'),
-        ])
-        if not cloudinary_on:
-            import logging
-            logging.getLogger(__name__).warning(
-                'Story video rejected — no durable storage configured (Cloudinary).')
-            return None, None
-
-        import os
-        from django.core.files.storage import default_storage
-        from django.core.files.base import ContentFile
-
-        ext       = os.path.splitext(media_file.name)[1].lower() or '.mp4'
-        safe_name = f"stories/{request.user.id}_{uuid.uuid4().hex}{ext}"
+        # ── Videos → base64 data URI (same approach as posts) ──────────────────
+        # This stores the video directly in the database as a data URI, which
+        # survives re-deploys and doesn't require Cloudinary or any file storage.
+        # Capped at 50 MB — same limit as posts.
         try:
-            path = default_storage.save(safe_name, ContentFile(media_file.read()))
-            url  = request.build_absolute_uri(default_storage.url(path))
-            return url, 'video'
+            import base64 as _b64
+            raw_bytes = media_file.read()
+            MAX_VIDEO_BYTES = 50 * 1024 * 1024  # 50 MB
+            if len(raw_bytes) > MAX_VIDEO_BYTES:
+                import logging
+                logging.getLogger(__name__).warning('Story video rejected — exceeds 50 MB.')
+                return None, None
+
+            mime = media_file.content_type or 'video/mp4'
+            if 'webm' in mime:
+                mime = 'video/webm'
+            elif 'quicktime' in mime or 'mov' in mime:
+                mime = 'video/mp4'
+            else:
+                mime = 'video/mp4'
+
+            encoded  = _b64.b64encode(raw_bytes).decode('utf-8')
+            data_uri = f'data:{mime};base64,{encoded}'
+            return data_uri, 'video'
+
         except Exception as exc:
             import logging
-            logging.getLogger(__name__).error(f'Story video upload failed: {exc}')
+            logging.getLogger(__name__).error(f'Story video base64 failed: {exc}')
             return None, None
 
     # ── create ────────────────────────────────────────────────────────────────

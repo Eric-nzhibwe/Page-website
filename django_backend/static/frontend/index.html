@@ -29,6 +29,46 @@
     <!-- Theme engine — must load before any other JS so color applies before first paint -->
     <script src="scripts/theme.js"></script>
     <script>
+        // switchView and toggleMobileMoreMenu are defined here in <head> so they
+        // are available immediately — before any onclick handler can fire.
+        function switchView(viewName) {
+            if (typeof showView === 'function') {
+                showView(viewName);
+            } else if (typeof window.showView === 'function') {
+                window.showView(viewName);
+            } else {
+                document.addEventListener('DOMContentLoaded', function () {
+                    if (typeof window.showView === 'function') window.showView(viewName);
+                }, { once: true });
+            }
+            document.querySelectorAll('.icon-nav-btn[data-view]').forEach(function (btn) {
+                btn.classList.toggle('active', btn.getAttribute('data-view') === viewName);
+            });
+        }
+
+        function toggleMobileMoreMenu(btn) {
+            var dropdown = document.getElementById('userMenuDropdown');
+            var quickMenu = document.getElementById('quickMenuDropdown');
+            if (quickMenu) quickMenu.classList.remove('show');
+            if (!dropdown) return;
+            var isOpen = dropdown.classList.contains('show');
+            if (isOpen) {
+                dropdown.classList.remove('show');
+                dropdown.style.removeProperty('top');
+                dropdown.style.removeProperty('bottom');
+                dropdown.style.removeProperty('right');
+                dropdown.style.removeProperty('position');
+            } else {
+                var navH = document.getElementById('mobileBottomNav').offsetHeight;
+                dropdown.style.position = 'fixed';
+                dropdown.style.bottom = (navH + 8) + 'px';
+                dropdown.style.top = 'auto';
+                dropdown.style.right = '8px';
+                dropdown.classList.add('show');
+            }
+        }
+    </script>
+    <script>
         // Sync the active swatch to the saved color as soon as DOM is ready
         document.addEventListener('DOMContentLoaded', function () {
             try {
@@ -879,9 +919,15 @@
                         </div>
                     </section>
 
-                    <!-- People View — mobile access to Online Now / Discover / Suggested -->
-                    <section id="people" class="view">
-                        <div class="people-view-container">
+                    <!-- People View — moved to top-level to allow mobile nav access -->
+
+                </div>
+            </div>
+        </section>
+
+        <!-- People View — mobile access to Online Now / Discover / Suggested -->
+        <section id="people" class="view">
+            <div class="people-view-container">
 
                             <!-- Search bar -->
                             <div class="people-search-bar">
@@ -922,10 +968,6 @@
 
                         </div>
                     </section>
-
-                </div>
-            </div>
-        </section>
 
                 <!-- Create Post Modal -->
                 <div id="createPostModal" class="modal">
@@ -1976,61 +2018,6 @@
                     </div>
                 </div>
 
-                <!-- Mobile Bottom Navigation Bar (hidden on desktop via CSS) -->
-                <nav class="mobile-bottom-nav" id="mobileBottomNav">
-                    <button class="icon-nav-btn active" data-view="social-feed" title="Home"
-                        onclick="switchView('social-feed')">
-                        <i class="fas fa-home"></i>
-                    </button>
-                    <button class="icon-nav-btn" data-view="challenges" title="Challenges"
-                        onclick="switchView('challenges')">
-                        <i class="fas fa-trophy"></i>
-                        <span class="notification-badge" id="challengesBadgeMobile" style="display:none;">0</span>
-                    </button>
-                    <button class="icon-nav-btn" title="Messages" onclick="window.location.href='pages/messenger.html'">
-                        <i class="fas fa-comment-dots"></i>
-                    </button>
-                    <button class="icon-nav-btn" data-view="people" title="People" onclick="switchView('people')">
-                        <i class="fas fa-users"></i>
-                    </button>
-                    <button class="icon-nav-btn" onclick="toggleMobileMoreMenu(this)" title="More">
-                        <i class="fas fa-bars"></i>
-                    </button>
-                </nav>
-
-                <script>
-                    // Sync both the header icon-nav and bottom mobile nav active states
-                    function switchView(viewName) {
-                        showView(viewName);
-                        document.querySelectorAll('.icon-nav-btn[data-view]').forEach(function (btn) {
-                            btn.classList.toggle('active', btn.getAttribute('data-view') === viewName);
-                        });
-                    }
-
-                    // Mobile bottom-nav "More" — opens the user menu anchored above the nav bar
-                    function toggleMobileMoreMenu(btn) {
-                        var dropdown = document.getElementById('userMenuDropdown');
-                        var quickMenu = document.getElementById('quickMenuDropdown');
-                        if (quickMenu) quickMenu.classList.remove('show');
-                        if (!dropdown) return;
-                        var isOpen = dropdown.classList.contains('show');
-                        if (isOpen) {
-                            dropdown.classList.remove('show');
-                            dropdown.style.removeProperty('top');
-                            dropdown.style.removeProperty('bottom');
-                            dropdown.style.removeProperty('right');
-                            dropdown.style.removeProperty('position');
-                        } else {
-                            var navH = document.getElementById('mobileBottomNav').offsetHeight;
-                            dropdown.style.position = 'fixed';
-                            dropdown.style.bottom = (navH + 8) + 'px';
-                            dropdown.style.top = 'auto';
-                            dropdown.style.right = '8px';
-                            dropdown.classList.add('show');
-                        }
-                    }
-                </script>
-
                 <script src="scripts/websocket-client.js"></script>
                 <script src="scripts/utils.js"></script>
                 <script src="scripts/api-service.js"></script>
@@ -2215,6 +2202,27 @@
                         </div>
                     </div>
                 </div>
+    <!-- Mobile Bottom Navigation Bar — at body level so parent display:none never hides it -->
+    <nav class="mobile-bottom-nav" id="mobileBottomNav">
+        <button class="icon-nav-btn active" data-view="social-feed" title="Home"
+            onclick="switchView('social-feed')">
+            <i class="fas fa-home"></i>
+        </button>
+        <button class="icon-nav-btn" title="Community" onclick="window.location.href='pages/community.html'">
+            <i class="fas fa-people-group"></i>
+        </button>
+        <button class="icon-nav-btn" title="Messages" onclick="window.location.href='pages/messenger.html'">
+            <i class="fas fa-comment-dots"></i>
+        </button>
+        <button class="icon-nav-btn" title="Profile" onclick="window.location.href='pages/profile.html'">
+            <i class="fas fa-circle-user"></i>
+        </button>
+        <button class="icon-nav-btn" onclick="toggleMobileMoreMenu(this)" title="More">
+            <i class="fas fa-bars"></i>
+        </button>
+    </nav>
+
+
 </body>
 
 </html>
