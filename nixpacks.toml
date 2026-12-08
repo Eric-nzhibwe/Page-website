@@ -1,0 +1,20 @@
+# Railway build config (Nixpacks)
+# The repo root contains django_backend/ — all paths are relative to repo root.
+
+[variables]
+DJANGO_SETTINGS_MODULE = "page_platform.settings"
+PYTHONPATH = "django_backend"
+
+[phases.setup]
+nixPkgs = ["python311", "postgresql"]
+
+[phases.install]
+cmds = ["pip install -r django_backend/requirements.txt"]
+
+[phases.build]
+cmds = [
+    "cd django_backend && python manage.py collectstatic --no-input"
+]
+
+[start]
+cmd = "cd django_backend && bash start.sh"
