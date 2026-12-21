@@ -209,6 +209,17 @@ function _setTopbarTitle(title) {
   if (el) el.textContent = title || '';
 }
 
+/* ── Image request detection ────────────────────────────────────────────── */
+const _IMAGE_TRIGGERS = [
+  /^(generate|create|draw|make|paint|design|render|show me|give me)\s+(an?\s+)?(image|picture|photo|illustration|artwork|drawing|painting|graphic|portrait|logo|icon|wallpaper|poster)/i,
+  /^imagine\s+/i,
+  /^(an?\s+)?(image|picture|photo|illustration)\s+of\s+/i,
+];
+
+function _isImageRequest(text) {
+  return _IMAGE_TRIGGERS.some(r => r.test(text.trim()));
+}
+
 /* ── Send text ─────────────────────────────────────────────────────────── */
 async function sendMessage(e) {
   e.preventDefault();
@@ -236,21 +247,35 @@ async function sendMessage(e) {
   _setBusy(true);
 
   try {
-    const data = await _apiFetch(`${API}/chatbot/chat/`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text, session_id: sessionId || undefined }),
-    });
-    _setBusy(false);
-    if (data.session_id) {
-      const isNew = !sessionId;
-      sessionId = data.session_id;
-      if (isNew) {
-        _loadSessions();
-        _setTopbarTitle(data.title || text.slice(0, 50));
+    if (_isImageRequest(text)) {
+      /* ── Image generation path ── */
+      const data = await _apiFetch(`${API}/chatbot/image/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: text, session_id: sessionId || undefined }),
+      });
+      _setBusy(false);
+      if (data.session_id) {
+        const isNew = !sessionId;
+        sessionId   = data.session_id;
+        if (isNew) { _loadSessions(); _setTopbarTitle(`🎨 ${text.slice(0, 46)}`); }
       }
+      _appendGeneratedImage(data.image_url, data.prompt);
+    } else {
+      /* ── Normal chat path ── */
+      const data = await _apiFetch(`${API}/chatbot/chat/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text, session_id: sessionId || undefined }),
+      });
+      _setBusy(false);
+      if (data.session_id) {
+        const isNew = !sessionId;
+        sessionId   = data.session_id;
+        if (isNew) { _loadSessions(); _setTopbarTitle(data.title || text.slice(0, 50)); }
+      }
+      _appendMsg(data.reply || data.message?.content || '…', 'bot', data.ai_source);
     }
-    _appendMsg(data.reply || data.message?.content || '…', 'bot', data.ai_source);
   } catch (err) {
     _setBusy(false);
     _appendErr(_friendlyError(err.message));
@@ -317,9 +342,16 @@ async function _openSession(id) {
     feed.innerHTML = '';
     const msgs = data.messages || [];
     if (msgs.length) {
-      msgs.forEach(m => _appendMsg(m.content,
-        m.role === 'user' ? 'user' : 'bot',
-        m.role === 'assistant' ? (m.meta?.source || 'groq') : null));
+      msgs.forEach(m => {
+        if (m.role === 'assistant' && m.meta?.source?.startsWith('image:')) {
+          // Extract the URL from the stored markdown: ![...](url)
+          const match = (m.content || '').match(/!\[.*?\]\((.*?)\)/);
+          if (match) { _appendGeneratedImage(match[1], m.content.replace(/!\[.*?\]\(.*?\)/, '').trim() || ''); return; }
+        }
+        _appendMsg(m.content,
+          m.role === 'user' ? 'user' : 'bot',
+          m.role === 'assistant' ? (m.meta?.source || 'groq') : null);
+      });
     } else {
       _renderWelcome();
     }
@@ -563,6 +595,47 @@ function _appendMsg(text, sender, source = null) {
   }
 
   feed.appendChild(row); msgCount++; _scrollDown();
+}
+
+/* ── Generated image bubble ─────────────────────────────────────────────── */
+function _appendGeneratedImage(imageUrl, prompt) {
+  const feed = document.getElementById('aiFeed');
+  const row  = document.createElement('div');
+  row.className = 'ai-msg-row bot-row fade-in';
+  row.innerHTML = `
+    <div class="ai-msg-avatar ai-mobile-only"><i class="fas fa-microchip"></i></div>
+    <div class="ai-bubble-wrap" style="flex:1;max-width:100%;">
+      <div class="ai-bubble ai-image-gen-bubble">
+        <div class="ai-gen-img-wrap">
+          <img src="${_esc(imageUrl)}"
+               alt="${_esc(prompt)}"
+               class="ai-gen-img"
+               onload="this.style.opacity='1'"
+               onerror="this.closest('.ai-gen-img-wrap').innerHTML='<span style=\\'opacity:.6;font-size:13px;\\'>Image failed to load.</span>'">
+        </div>
+        <p class="ai-gen-img-caption">${_esc(prompt)}</p>
+      </div>
+      <div class="ai-reaction-bar">
+        <a class="ai-react-btn" title="Download" href="${_esc(imageUrl)}" download="page-ai-image.png" target="_blank">
+          <i class="fas fa-download"></i>
+        </a>
+        <button class="ai-react-btn" title="Copy link" onclick="_copyImageLink(this,'${_esc(imageUrl)}')">
+          <i class="fas fa-link"></i>
+        </button>
+        <span style="margin-left:4px;"><span class="ai-src-pill vision">🎨 Image</span></span>
+      </div>
+    </div>`;
+  feed.appendChild(row);
+  msgCount++;
+  _scrollDown();
+}
+
+function _copyImageLink(btn, url) {
+  navigator.clipboard?.writeText(url).then(() => {
+    const icon = btn.querySelector('i');
+    icon.className = 'fas fa-check';
+    setTimeout(() => { icon.className = 'fas fa-link'; }, 1500);
+  });
 }
 
 /* ── Reaction helpers ───────────────────────────────────────────────────── */

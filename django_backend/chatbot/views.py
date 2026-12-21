@@ -25,7 +25,7 @@ from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .ai_service import get_ai_response, groq_vision, groq_transcribe, rule_based
+from .ai_service import get_ai_response, groq_vision, groq_transcribe, rule_based, generate_image
 from .models import ChatMessage, ChatSession
 from .serializers import ChatMessageSerializer, ChatSessionListSerializer, ChatSessionSerializer
 from . import firestore_chatbot_service as fs_chat
@@ -261,6 +261,53 @@ def transcribe(request):
         return Response({'error': 'Could not understand audio — please speak clearly and try again'}, status=422)
 
     return Response({'transcript': transcript})
+
+
+# ── Image generation ──────────────────────────────────────────────────────────
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def image_generate(request):
+    """
+    Body: { "prompt": "...", "session_id": <int|null> }
+    Returns: { session_id, image_url, prompt, ai_source }
+    """
+    prompt     = (request.data.get('prompt') or '').strip()
+    session_id = request.data.get('session_id')
+
+    if not prompt:
+        return Response({'error': 'prompt is required'}, status=400)
+    if len(prompt) > 1000:
+        return Response({'error': 'prompt too long (max 1000 chars)'}, status=400)
+
+    if not getattr(settings, 'HF_API_KEY', '').strip():
+        return Response(
+            {'error': 'Image generation is not configured — HF_API_KEY is missing.'},
+            status=503,
+        )
+
+    image_url, source = generate_image(prompt)
+
+    if source == 'loading':
+        return Response(
+            {'error': 'The image model is warming up (free tier cold start). Wait 30 seconds and try again.'},
+            status=503,
+        )
+
+    if not image_url:
+        return Response(
+            {'error': 'Could not generate image right now. Please try again.'},
+            status=502,
+        )
+
+    # Persist the exchange as a chat session so it shows in history
+    session      = _get_or_create_session(request.user, session_id, f'🎨 {prompt}')
+    ai_text      = f'![Generated image]({image_url})'   # markdown image — rendered by frontend
+    result       = _persist(session, prompt, ai_text, f'image:{source}',
+                            user_meta={'type': 'image_request'})
+    result['image_url'] = image_url
+    result['prompt']    = prompt
+    return Response(result)
 
 
 # ── Session management ─────────────────────────────────────────────────────────

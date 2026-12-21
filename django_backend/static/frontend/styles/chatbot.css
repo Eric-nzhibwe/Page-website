@@ -781,3 +781,78 @@
   .ai-input-bar  { padding: 8px 10px 18px; }
   .ai-bubble     { font-size: 14px; }
 }
+
+
+/* ═══════════════════════════════════════════════════════════════════════
+   GENERATED IMAGE BUBBLE
+   ═══════════════════════════════════════════════════════════════════════ */
+.ai-image-gen-bubble {
+  background: transparent;
+  padding: 0;
+}
+
+.ai-gen-img-wrap {
+  border-radius: var(--ai-r-lg);
+  overflow: hidden;
+  background: var(--ai-surface2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 200px;
+  min-height: 120px;
+  position: relative;
+}
+
+.ai-gen-img {
+  display: block;
+  max-width: min(400px, 80vw);
+  max-height: 400px;
+  width: auto;
+  height: auto;
+  border-radius: var(--ai-r-lg);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  object-fit: cover;
+}
+
+/* Loading shimmer while image fetches */
+.ai-gen-img-wrap::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg,
+    var(--ai-surface2) 25%,
+    var(--ai-border) 50%,
+    var(--ai-surface2) 75%);
+  background-size: 200% 100%;
+  animation: imgShimmer 1.4s ease-in-out infinite;
+  border-radius: var(--ai-r-lg);
+  pointer-events: none;
+}
+.ai-gen-img[style*="opacity: 1"] ~ .ai-gen-img-wrap::before,
+.ai-gen-img-wrap:has(.ai-gen-img[style*="opacity: 1"])::before {
+  display: none;
+}
+@keyframes imgShimmer {
+  0%   { background-position:  200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.ai-gen-img-caption {
+  font-size: 12px;
+  color: var(--ai-muted);
+  margin-top: 7px;
+  line-height: 1.5;
+  max-width: min(400px, 80vw);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Download / copy link buttons in reaction bar */
+.ai-react-btn[href] {
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

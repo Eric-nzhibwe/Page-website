@@ -5,6 +5,7 @@ Primary model  : openai/gpt-oss-120b  (via Groq)
 Fallback model : openai/gpt-oss-20b   (via Groq)
 Vision model   : meta-llama/llama-4-scout-17b-16e-instruct (via Groq — multimodal)
 Voice          : whisper-large-v3 (via Groq)
+Image gen      : gpt-image-1 / dall-e-3  (via OpenAI)
 
 Both text model IDs are overridable with env vars so a Groq deprecation
 is a config change, not a code change.
@@ -17,6 +18,12 @@ logger = logging.getLogger(__name__)
 
 GROQ_API_URL     = 'https://api.groq.com/openai/v1/chat/completions'
 GROQ_WHISPER_URL = 'https://api.groq.com/openai/v1/audio/transcriptions'
+
+# Hugging Face Inference API — free tier, no credit card needed
+# Default model is FLUX.1-schnell (fast, high quality, free on HF)
+# Override with HF_IMAGE_MODEL env var if needed
+HF_IMAGE_API     = 'https://api-inference.huggingface.co/models/{model}'
+HF_IMAGE_MODEL   = getattr(settings, 'HF_IMAGE_MODEL', 'black-forest-labs/FLUX.1-schnell')
 
 PRIMARY_MODEL  = getattr(settings, 'GROQ_MODEL',          'openai/gpt-oss-120b')
 FALLBACK_MODEL = getattr(settings, 'GROQ_MODEL_FALLBACK',  'openai/gpt-oss-20b')
@@ -246,6 +253,74 @@ def rule_based(message: str, user_ctx: dict | None) -> str:
 
     return ("I'm in basic mode and can't answer that one right now.\n\n"
             "Add **GROQ_API_KEY** to your `.env` to unlock full AI (free at console.groq.com/keys).")
+
+
+# ── Image generation (OpenAI) ─────────────────────────────────────────────────
+
+# ── Image generation (Hugging Face Inference API — free tier) ─────────────────
+
+def generate_image(prompt: str) -> tuple[str | None, str]:
+    """
+    Generate an image using the Hugging Face Inference API (free tier).
+    Requires a free HF token: https://huggingface.co/settings/tokens
+
+    Returns (data_url, source_label).  The data_url is a base64-encoded PNG
+    embedded directly in the response — no file storage needed.
+
+    The free tier cold-starts the model on first request (~20–40 s).
+    Subsequent requests within the same session are fast (~3–8 s).
+    """
+    import base64
+
+    api_key = getattr(settings, 'HF_API_KEY', '').strip()
+    if not api_key:
+        logger.warning('HF_API_KEY not set — image generation unavailable')
+        return None, 'no-key'
+
+    model   = getattr(settings, 'HF_IMAGE_MODEL', HF_IMAGE_MODEL)
+    url     = HF_IMAGE_API.format(model=model)
+    headers = {
+        'Authorization': f'Bearer {api_key}',
+        'Content-Type':  'application/json',
+    }
+
+    # HF Inference API returns raw image bytes (PNG/JPEG) on success,
+    # or JSON with an "error" key on failure.
+    try:
+        resp = http.post(
+            url,
+            headers=headers,
+            json={'inputs': prompt, 'options': {'wait_for_model': True}},
+            timeout=120,   # cold-start can take up to 60 s on free tier
+        )
+
+        # Model still loading — HF returns 503 with estimated_time
+        if resp.status_code == 503:
+            try:
+                info = resp.json()
+                eta  = info.get('estimated_time', '?')
+                logger.warning(f'HF model loading, ETA {eta}s — returning error to user')
+            except Exception:
+                pass
+            return None, 'loading'
+
+        if resp.status_code != 200:
+            try:
+                err = resp.json().get('error', resp.text[:300])
+            except Exception:
+                err = resp.text[:300]
+            logger.error(f'HF image API {resp.status_code}: {err}')
+            return None, 'error'
+
+        # Success — response body is raw image bytes
+        content_type = resp.headers.get('Content-Type', 'image/png')
+        mime         = content_type.split(';')[0].strip() or 'image/png'
+        b64          = base64.b64encode(resp.content).decode()
+        return f'data:{mime};base64,{b64}', 'huggingface'
+
+    except Exception as exc:
+        logger.error(f'generate_image exception: {exc}')
+        return None, 'error'
 
 
 # ── Main callable ──────────────────────────────────────────────────────────────
