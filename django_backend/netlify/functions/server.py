@@ -1,21 +1,27 @@
 """
 Netlify Serverless Function — Django WSGI entry point.
 
-Every HTTP request to the Netlify site is routed here via the catch-all
-redirect in netlify.toml.  serverless-wsgi translates the Netlify/Lambda
-event dict into a PEP-3333 WSGI environ and calls Django's WSGI app.
+serverless-wsgi translates the Netlify/Lambda event dict into a WSGI
+environ and calls Django's WSGI application.
 """
 import os
 import sys
 
 # ---------------------------------------------------------------------------
-# Path setup — make Django importable from the function's working directory.
-# Netlify bundles the repo relative to the functions directory, so we climb
-# up to django_backend/ and add it to sys.path.
+# Path setup
+# Netlify bundles the repo at /var/task.  Our layout is:
+#   /var/task/
+#     django_backend/
+#       netlify/functions/server.py   ← __file__
+#       manage.py
+#       page_platform/wsgi.py
+#       ...
+# We need django_backend/ on sys.path so `import page_platform` works.
 # ---------------------------------------------------------------------------
-_HERE = os.path.dirname(os.path.abspath(__file__))                 # netlify/functions/
-_DJANGO_ROOT = os.path.abspath(os.path.join(_HERE, "..", ".."))    # django_backend/
-_REPO_ROOT   = os.path.abspath(os.path.join(_DJANGO_ROOT, ".."))  # repo root
+_HERE        = os.path.dirname(os.path.abspath(__file__))          # .../netlify/functions/
+_NETLIFY_DIR = os.path.dirname(_HERE)                              # .../netlify/
+_DJANGO_ROOT = os.path.dirname(_NETLIFY_DIR)                       # .../django_backend/
+_REPO_ROOT   = os.path.dirname(_DJANGO_ROOT)                       # .../  (repo root)
 
 for _p in (_DJANGO_ROOT, _REPO_ROOT):
     if _p not in sys.path:
@@ -26,13 +32,12 @@ for _p in (_DJANGO_ROOT, _REPO_ROOT):
 # ---------------------------------------------------------------------------
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "page_platform.settings")
 
-import django          # noqa: E402  (must come after sys.path setup)
+import django
 django.setup()
 
-from page_platform.wsgi import application  # noqa: E402
-import serverless_wsgi                       # noqa: E402
+from page_platform.wsgi import application
+import serverless_wsgi
 
 
 def handler(event, context):
-    """AWS Lambda / Netlify Functions compatible handler."""
     return serverless_wsgi.handle_request(application, event, context)

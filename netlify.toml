@@ -1,40 +1,28 @@
 [build]
-  base    = "django_backend"
-  command = "pip install -r requirements.txt && python manage.py collectstatic --noinput"
-  publish = "staticfiles"
+  # Build runs from the repo root so paths are unambiguous.
+  # Netlify resolves [functions].directory relative to the repo root.
+  command = "cd django_backend && pip install -r requirements.txt && python manage.py collectstatic --noinput"
+  publish = "django_backend/staticfiles"
 
 [build.environment]
-  PYTHON_VERSION            = "3.11"
-  DJANGO_SETTINGS_MODULE    = "page_platform.settings"
-  # collectstatic needs a non-empty SECRET_KEY at build time; override in
-  # Netlify dashboard with the real value.
-  SECRET_KEY                = "build-time-placeholder-replace-in-dashboard"
+  PYTHON_VERSION         = "3.11"
+  DJANGO_SETTINGS_MODULE = "page_platform.settings"
+  # Placeholder so collectstatic doesn't crash at build time.
+  # Set the REAL value in Netlify → Site settings → Environment variables.
+  SECRET_KEY             = "build-time-placeholder-replace-in-dashboard"
 
 [functions]
-  directory = "netlify/functions"
-  included_files = [
-    "django_backend/**",
-    "django_backend/manage.py",
-    "django_backend/page_platform/**",
-    "django_backend/users/**",
-    "django_backend/challenges/**",
-    "django_backend/tournaments/**",
-    "django_backend/alliances/**",
-    "django_backend/payments/**",
-    "django_backend/messenger/**",
-    "django_backend/notifications/**",
-    "django_backend/social/**",
-    "django_backend/chatbot/**",
-    "django_backend/templates/**",
-    "django_backend/staticfiles/**",
-  ]
+  # Path relative to repo root
+  directory = "django_backend/netlify/functions"
 
-# All requests → Django via the serverless function
+# ── Redirects ─────────────────────────────────────────────────────────────────
+# Static assets served directly from staticfiles/ — do NOT proxy these.
 [[redirects]]
-  from   = "/api/*"
-  to     = "/.netlify/functions/server"
+  from   = "/static/*"
+  to     = "/static/:splat"
   status = 200
 
+# Everything else → Django serverless function
 [[redirects]]
   from   = "/*"
   to     = "/.netlify/functions/server"
