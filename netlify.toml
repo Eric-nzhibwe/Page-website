@@ -1,28 +1,17 @@
 [build]
-  # Build runs from the repo root so paths are unambiguous.
-  # Netlify resolves [functions].directory relative to the repo root.
-  command = "cd django_backend && pip install -r requirements.txt && python manage.py collectstatic --noinput"
-  publish = "django_backend/staticfiles"
+  base    = "django_backend"
+  command = "pip install -r requirements.txt && python manage.py collectstatic --noinput"
+  publish = "staticfiles"
 
 [build.environment]
   PYTHON_VERSION         = "3.11"
   DJANGO_SETTINGS_MODULE = "page_platform.settings"
-  # Placeholder so collectstatic doesn't crash at build time.
-  # Set the REAL value in Netlify → Site settings → Environment variables.
   SECRET_KEY             = "build-time-placeholder-replace-in-dashboard"
 
 [functions]
-  # Path relative to repo root
-  directory = "django_backend/netlify/functions"
+  # Relative to base (django_backend/)
+  directory = "netlify/functions"
 
-# ── Redirects ─────────────────────────────────────────────────────────────────
-# Static assets served directly from staticfiles/ — do NOT proxy these.
-[[redirects]]
-  from   = "/static/*"
-  to     = "/static/:splat"
-  status = 200
-
-# Everything else → Django serverless function
 [[redirects]]
   from   = "/*"
   to     = "/.netlify/functions/server"
