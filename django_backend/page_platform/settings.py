@@ -2,6 +2,7 @@
 Django settings for PAGE Platform
 """
 import os
+import json
 from pathlib import Path
 from decouple import config, Csv, AutoConfig
 import dj_database_url
@@ -16,7 +17,11 @@ config = AutoConfig(search_path=BASE_DIR)
 # ─── Security ─────────────────────────────────────────────────────────────────
 SECRET_KEY = config('SECRET_KEY', default='django-insecure-change-me-in-production')
 DEBUG = config('DEBUG', default=False, cast=bool)
-ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost,127.0.0.1', cast=Csv())
+ALLOWED_HOSTS = config(
+    'ALLOWED_HOSTS',
+    default='localhost,127.0.0.1,.netlify.app',
+    cast=Csv(),
+)
 
 # ─── Application definition ───────────────────────────────────────────────────
 INSTALLED_APPS = [
@@ -88,9 +93,17 @@ WSGI_APPLICATION = 'page_platform.wsgi.application'
 ASGI_APPLICATION = 'page_platform.asgi.application'
 
 # ─── Database ─────────────────────────────────────────────────────────────────
+# Supabase transaction pooler requires conn_max_age=0 (no persistent connections)
+# and SSL.  dj-database-url reads DATABASE_URL from the environment.
+# For local dev without DATABASE_URL set, falls back to SQLite.
 _db_url = config('DATABASE_URL', default=f'sqlite:///{BASE_DIR / "db.sqlite3"}')
+_is_supabase = 'supabase' in _db_url or config('DB_SSL_REQUIRE', default=False, cast=bool)
 DATABASES = {
-    'default': dj_database_url.parse(_db_url, conn_max_age=600)
+    'default': dj_database_url.parse(
+        _db_url,
+        conn_max_age=0,          # required for serverless — no persistent connections
+        ssl_require=_is_supabase,
+    )
 }
 
 # ─── Authentication ───────────────────────────────────────────────────────────
@@ -332,6 +345,51 @@ FIRESTORE_COLLECTIONS = {
     'users':                FS_USERS,
     'payments':             FS_PAYMENTS,
 }
+
+# ─── Firebase Admin SDK — initialised once at process startup ─────────────────
+# Netlify spins up a new Lambda container per cold start, so the guard
+# `if not firebase_admin._apps` prevents double-init on warm invocations.
+#
+# Provide credentials via ONE of:
+#   FIREBASE_SERVICE_ACCOUNT_JSON  — full JSON string (preferred on Netlify)
+#   FIREBASE_PROJECT_ID + individual key fields  (legacy fallback)
+import firebase_admin as _fb_admin
+from firebase_admin import credentials as _fb_creds
+
+if not _fb_admin._apps:
+    _svc_json = config('FIREBASE_SERVICE_ACCOUNT_JSON', default='')
+    if _svc_json:
+        try:
+            _svc_dict = json.loads(_svc_json)
+            _fb_cred  = _fb_creds.Certificate(_svc_dict)
+            _fb_admin.initialize_app(_fb_cred)
+        except Exception as _e:
+            import logging as _log
+            _log.getLogger(__name__).warning(
+                f'Firebase Admin init failed (FIREBASE_SERVICE_ACCOUNT_JSON): {_e}'
+            )
+    elif FIREBASE_PROJECT_ID and FIREBASE_PRIVATE_KEY and FIREBASE_CLIENT_EMAIL:
+        try:
+            _svc_dict = {
+                'type': 'service_account',
+                'project_id':                FIREBASE_PROJECT_ID,
+                'private_key_id':            FIREBASE_PRIVATE_KEY_ID,
+                'private_key':               FIREBASE_PRIVATE_KEY,
+                'client_email':              FIREBASE_CLIENT_EMAIL,
+                'client_id':                 FIREBASE_CLIENT_ID,
+                'auth_uri':                  'https://accounts.google.com/o/oauth2/auth',
+                'token_uri':                 'https://oauth2.googleapis.com/token',
+                'client_x509_cert_url':      FIREBASE_CLIENT_X509_CERT_URL,
+            }
+            _fb_cred = _fb_creds.Certificate(_svc_dict)
+            _fb_admin.initialize_app(_fb_cred)
+        except Exception as _e:
+            import logging as _log
+            _log.getLogger(__name__).warning(
+                f'Firebase Admin init failed (individual fields): {_e}'
+            )
+    # else: no Firebase creds set — Auth/Firestore calls will raise at runtime,
+    # but the server will still start (useful for local dev without Firebase).
 
 # ─── Logging ──────────────────────────────────────────────────────────────────
 LOGGING = {

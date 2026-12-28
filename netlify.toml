@@ -1,0 +1,41 @@
+[build]
+  base    = "django_backend"
+  command = "pip install -r requirements.txt && python manage.py collectstatic --noinput"
+  publish = "staticfiles"
+
+[build.environment]
+  PYTHON_VERSION            = "3.11"
+  DJANGO_SETTINGS_MODULE    = "page_platform.settings"
+  # collectstatic needs a non-empty SECRET_KEY at build time; override in
+  # Netlify dashboard with the real value.
+  SECRET_KEY                = "build-time-placeholder-replace-in-dashboard"
+
+[functions]
+  directory = "netlify/functions"
+  included_files = [
+    "django_backend/**",
+    "django_backend/manage.py",
+    "django_backend/page_platform/**",
+    "django_backend/users/**",
+    "django_backend/challenges/**",
+    "django_backend/tournaments/**",
+    "django_backend/alliances/**",
+    "django_backend/payments/**",
+    "django_backend/messenger/**",
+    "django_backend/notifications/**",
+    "django_backend/social/**",
+    "django_backend/chatbot/**",
+    "django_backend/templates/**",
+    "django_backend/staticfiles/**",
+  ]
+
+# All requests → Django via the serverless function
+[[redirects]]
+  from   = "/api/*"
+  to     = "/.netlify/functions/server"
+  status = 200
+
+[[redirects]]
+  from   = "/*"
+  to     = "/.netlify/functions/server"
+  status = 200
