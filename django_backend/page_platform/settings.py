@@ -97,12 +97,12 @@ ASGI_APPLICATION = 'page_platform.asgi.application'
 # and SSL.  dj-database-url reads DATABASE_URL from the environment.
 # For local dev without DATABASE_URL set, falls back to SQLite.
 _db_url = config('DATABASE_URL', default=f'sqlite:///{BASE_DIR / "db.sqlite3"}')
-_is_supabase = 'supabase' in _db_url or config('DB_SSL_REQUIRE', default=False, cast=bool)
+_ssl_require = config('DB_SSL_REQUIRE', default=False, cast=bool)
 DATABASES = {
     'default': dj_database_url.parse(
         _db_url,
-        conn_max_age=0,          # required for serverless — no persistent connections
-        ssl_require=_is_supabase,
+        conn_max_age=600,
+        ssl_require=_ssl_require,
     )
 }
 
