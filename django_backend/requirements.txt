@@ -25,6 +25,3 @@ firebase-admin==6.5.0
 cloudinary==1.40.0
 django-cloudinary-storage==0.3.0
 pdfminer.six==20231228
-
-# ── Netlify Serverless ────────────────────────────────────────────────────────
-serverless-wsgi==3.0.4

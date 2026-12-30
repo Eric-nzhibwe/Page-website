@@ -19,7 +19,7 @@ SECRET_KEY = config('SECRET_KEY', default='django-insecure-change-me-in-producti
 DEBUG = config('DEBUG', default=False, cast=bool)
 ALLOWED_HOSTS = config(
     'ALLOWED_HOSTS',
-    default='localhost,127.0.0.1,.netlify.app',
+    default='localhost,127.0.0.1,.onrender.com',
     cast=Csv(),
 )
 
@@ -347,7 +347,7 @@ FIRESTORE_COLLECTIONS = {
 }
 
 # ─── Firebase Admin SDK — initialised once at process startup ─────────────────
-# Netlify spins up a new Lambda container per cold start, so the guard
+# Render may restart the process, so the guard
 # `if not firebase_admin._apps` prevents double-init on warm invocations.
 #
 # Provide credentials via ONE of:
