@@ -15,7 +15,9 @@ if [ ! -d static/frontend ]; then
 fi
 
 echo "==> Collecting static files"
-python manage.py collectstatic --no-input
+# Override DATABASE_URL so collectstatic never tries to reach the Postgres host,
+# which is only resolvable inside Render's runtime network (not during build).
+DATABASE_URL="sqlite:///build-check.sqlite3" python manage.py collectstatic --no-input
 
 # NOTE: migrate, makemigrations, and ensure_superuser are intentionally NOT run
 # here. Render's build environment has no outbound network access, so any
@@ -24,8 +26,11 @@ python manage.py collectstatic --no-input
 # available. See the Render dashboard Start Command.
 
 echo "==> Verifying Redis / WebSocket configuration"
+# Force SQLite for all build-time Django calls — the Postgres host only resolves
+# inside Render's runtime network, not during the build phase.
 python - <<'PYEOF'
 import os, sys
+os.environ['DATABASE_URL'] = 'sqlite:///build-check.sqlite3'
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'page_platform.settings')
 
 import django
@@ -62,6 +67,7 @@ PYEOF
 echo "==> Verifying email configuration"
 python - <<'PYEOF'
 import os, sys
+os.environ['DATABASE_URL'] = 'sqlite:///build-check.sqlite3'
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'page_platform.settings')
 
 import django
@@ -123,6 +129,7 @@ PYEOF
 echo "==> Verifying Cloudinary configuration"
 python - <<'PYEOF'
 import os, sys
+os.environ['DATABASE_URL'] = 'sqlite:///build-check.sqlite3'
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'page_platform.settings')
 import django; django.setup()
 from django.conf import settings
